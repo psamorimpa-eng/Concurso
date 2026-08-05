@@ -168,6 +168,7 @@ model Materia {
   niveis          NivelMateria[]
   trilhas         Trilha[]
   questoesProva   QuestaoProva[]
+  revisoes        Revisao[]
 
   @@index([concursoId])
 }
@@ -306,7 +307,8 @@ model Revisao {
   notificado    Boolean   @default(false)
   createdAt     DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  materia Materia? @relation(fields: [materiaId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([dataAgendada])
