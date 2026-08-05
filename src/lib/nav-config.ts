@@ -29,6 +29,7 @@ export const APP_NAV = [
   { href: "/app/ia", label: "Aprova IA", icon: IconAi },
   { href: "/app/trilhas", label: "Trilhas e gamificação", icon: IconTrail },
   { href: "/app/desafios", label: "Desafios", icon: IconTrophy },
+  { href: "/app/provas", label: "Provas e notas de corte", icon: IconChart },
   { href: "/app/reta-final", label: "Reta final", icon: IconChart },
   { href: "/app/comunidade", label: "Comunidade", icon: IconCommunity },
   { href: "/app/configuracoes", label: "Configurações", icon: IconSettings },

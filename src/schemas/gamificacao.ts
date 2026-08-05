@@ -37,6 +37,8 @@ export const provaAnteriorSchema = z.object({
   concursoId: z.string().optional().or(z.literal("")),
 });
 
+export type ProvaAnteriorInput = z.infer<typeof provaAnteriorSchema>;
+
 export const notaCorteSchema = z.object({
   concursoId: z.string(),
   cargo: z.string().trim().min(2).max(150),
@@ -49,6 +51,8 @@ export const notaCorteSchema = z.object({
   fonte: z.enum(["usuario", "publica", "oficial"]).default("usuario"),
 });
 
+export type NotaCorteInput = z.infer<typeof notaCorteSchema>;
+
 export const simulacaoPosicaoSchema = z.object({
   nome: z.string().trim().min(1).max(100).default("Cenário 1"),
   notaCorteId: z.string().optional().or(z.literal("")),
@@ -56,3 +60,5 @@ export const simulacaoPosicaoSchema = z.object({
   notaRedacao: z.coerce.number().min(0).max(10).optional(),
   pontosTitulos: z.coerce.number().min(0).max(100).optional(),
 });
+
+export type SimulacaoPosicaoInput = z.infer<typeof simulacaoPosicaoSchema>;
