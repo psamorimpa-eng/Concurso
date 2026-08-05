@@ -1,0 +1,1148 @@
+// Aprova Plano — modelo de dados
+// Provider padrão: PostgreSQL gratuito (Neon ou Supabase). Ver README para configuração.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// AUTENTICAÇÃO (compatível com Auth.js / next-auth)
+// ============================================================
+
+enum Role {
+  ALUNO
+  PROFESSOR
+  ADMIN
+}
+
+enum Plano {
+  GRATIS
+  PREMIUM
+  PROFESSOR
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  passwordHash  String?
+  image         String?
+  role          Role      @default(ALUNO)
+  plano         Plano     @default(GRATIS)
+  bloqueado     Boolean   @default(false)
+  timezone      String    @default("America/Sao_Paulo")
+  locale        String    @default("pt-BR")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+
+  concursos         Concurso[]
+  sessoesEstudo     SessaoEstudo[]
+  revisoes          Revisao[]
+  questoes          Questao[]
+  respostasQuestao  RespostaQuestao[]
+  simulados         Simulado[]
+  decks             DeckFlashcard[]
+  gruposCriados     Grupo[]           @relation("GrupoCriador")
+  membrosGrupo      GrupoMembro[]
+  desafiosCriados   Desafio[]
+  assinatura        Assinatura?
+  logsAuditoria     LogAuditoria[]
+  eventosAnalytics  EventoAnalytics[]
+  notificacoes      Notificacao[]
+  conteudosPublicos ConteudoPublico[]
+  turmasProfessor   Turma[]           @relation("TurmaProfessor")
+  matriculasAluno   Matricula[]
+
+  // Módulo Aprova IA
+  conversas       Conversa[]
+  memorias        MemoriaUsuario[]
+  avaliacoesIA    AvaliacaoResposta[]
+  denunciasIA     Denuncia[]
+  consumoIA       ConsumoIA[]
+  arquivos        ArquivoAnexado[]
+
+  // Módulo Gamificação / Nivelamento
+  testesNivelamento   TesteNivelamento[]
+  perfilGamificacao   PerfilGamificacao?
+  conquistasUsuario   ConquistaUsuario[]
+  progressosEtapa     ProgressoEtapa[]
+  desafiosCriadosGam  DesafioUsuario[]     @relation("DesafioCriadorGam")
+  participacoes       ParticipanteDesafio[]
+  provasCadastradas   ProvaAnterior[]
+  simulacoesPosicao   SimulacaoPosicao[]
+  consentimentos      ConsentimentoComparacao[]
+
+  @@index([email])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ============================================================
+// 1. CONCURSO
+// ============================================================
+
+model Concurso {
+  id            String   @id @default(cuid())
+  userId        String
+  orgao         String
+  cargo         String
+  banca         String?
+  dataProva     DateTime?
+  editalUrl     String?
+  status        String   @default("planejando") // planejando | estudando | concluido | arquivado
+  ativo         Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  materias    Materia[]
+  planos      PlanoEstudo[]
+  editalItens EditalItem[]
+  simulados   Simulado[]
+  questoes    Questao[]
+  trilhas     Trilha[]
+  provas      ProvaAnterior[]
+  notasCorte  NotaCorte[]
+
+  @@index([userId])
+}
+
+model Materia {
+  id         String  @id @default(cuid())
+  concursoId String
+  nome       String
+  peso       Int     @default(1)
+  prioridade Int     @default(2) // 1 alta, 2 média, 3 baixa
+  cor        String  @default("#6366f1")
+  ordem      Int     @default(0)
+
+  concurso        Concurso          @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+  topicos         Topico[]
+  distribuicoes   DistribuicaoMeta[]
+  sessoesEstudo   SessaoEstudo[]
+  questoes        Questao[]
+  editalItens     EditalItem[]
+  flashcardsDecks DeckFlashcard[]
+  niveis          NivelMateria[]
+  trilhas         Trilha[]
+  questoesProva   QuestaoProva[]
+
+  @@index([concursoId])
+}
+
+model Topico {
+  id        String  @id @default(cuid())
+  materiaId String
+  nome      String
+  ordem     Int     @default(0)
+
+  materia     Materia      @relation(fields: [materiaId], references: [id], onDelete: Cascade)
+  editalItens EditalItem[]
+  questoes    Questao[]
+
+  @@index([materiaId])
+}
+
+// ============================================================
+// 2. PLANO DE ESTUDO
+// ============================================================
+
+model PlanoEstudo {
+  id                 String   @id @default(cuid())
+  concursoId         String
+  nome               String   @default("Plano principal")
+  horasSemanais      Float    @default(10)
+  metodoCiclo        String   @default("horas") // horas | questoes | topicos
+  ativo              Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  concurso      Concurso           @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+  disponibilidades DisponibilidadeSemanal[]
+  ciclos        Ciclo[]
+  metas         Meta[]
+
+  @@index([concursoId])
+}
+
+model DisponibilidadeSemanal {
+  id            String @id @default(cuid())
+  planoId       String
+  diaSemana     Int    // 0=domingo ... 6=sábado
+  horasDisponiveis Float
+
+  plano PlanoEstudo @relation(fields: [planoId], references: [id], onDelete: Cascade)
+
+  @@unique([planoId, diaSemana])
+}
+
+model Ciclo {
+  id          String   @id @default(cuid())
+  planoId     String
+  numero      Int
+  status      String   @default("em_andamento") // em_andamento | concluido
+  createdAt   DateTime @default(now())
+
+  plano   PlanoEstudo         @relation(fields: [planoId], references: [id], onDelete: Cascade)
+  itens   DistribuicaoMeta[]
+
+  @@index([planoId])
+}
+
+model DistribuicaoMeta {
+  id             String  @id @default(cuid())
+  cicloId        String
+  materiaId      String
+  horasPlanejadas Float
+  horasRealizadas Float  @default(0)
+  ordem          Int     @default(0)
+  concluido      Boolean @default(false)
+
+  ciclo   Ciclo   @relation(fields: [cicloId], references: [id], onDelete: Cascade)
+  materia Materia @relation(fields: [materiaId], references: [id], onDelete: Cascade)
+
+  @@index([cicloId])
+  @@index([materiaId])
+}
+
+model Meta {
+  id           String    @id @default(cuid())
+  planoId      String
+  titulo       String
+  tipo         String    @default("horas") // horas | questoes | topicos
+  alvo         Float
+  progresso    Float     @default(0)
+  dataInicio   DateTime  @default(now())
+  dataFim      DateTime?
+  status       String    @default("ativa") // ativa | concluida | atrasada | cancelada
+  createdAt    DateTime  @default(now())
+
+  plano PlanoEstudo @relation(fields: [planoId], references: [id], onDelete: Cascade)
+
+  @@index([planoId])
+}
+
+// ============================================================
+// 3. SESSÕES DE ESTUDO
+// ============================================================
+
+model SessaoEstudo {
+  id            String   @id @default(cuid())
+  userId        String
+  materiaId     String?
+  topicoNome    String?
+  tipo          String   @default("cronometro") // cronometro | pomodoro
+  inicio        DateTime @default(now())
+  duracaoMin    Int      @default(0)
+  pausasMin     Int      @default(0)
+  dificuldade   Int      @default(2) // 1 fácil ... 5 difícil
+  observacoes   String?
+  createdAt     DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  materia Materia? @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([materiaId])
+}
+
+// ============================================================
+// 4. REVISÕES
+// ============================================================
+
+model Revisao {
+  id            String    @id @default(cuid())
+  userId        String
+  titulo        String
+  materiaId     String?
+  origem        String    @default("manual") // manual | sessao | questao
+  intervaloDias Int       @default(1)
+  dataAgendada  DateTime
+  dataConcluida DateTime?
+  status        String    @default("pendente") // pendente | concluida | atrasada
+  etapa         Int       @default(1) // 1=24h,2=7d,3=30d,4+=custom
+  notificado    Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([dataAgendada])
+}
+
+// ============================================================
+// 5. QUESTÕES
+// ============================================================
+
+model Questao {
+  id            String   @id @default(cuid())
+  userId        String
+  concursoId    String?
+  materiaId     String?
+  topicoId      String?
+  enunciado     String
+  tipo          String   @default("multipla") // multipla | certo_errado | discursiva
+  alternativas  Json?    // [{ id, texto }]
+  gabarito      String
+  banca         String?
+  ano           Int?
+  fonte         String   @default("manual") // manual | importada
+  tags          String[] @default([])
+  comentario    String?
+  favorita      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concurso Concurso?          @relation(fields: [concursoId], references: [id], onDelete: SetNull)
+  materia  Materia?           @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+  topico   Topico?            @relation(fields: [topicoId], references: [id], onDelete: SetNull)
+  respostas RespostaQuestao[]
+  simuladoItens SimuladoQuestao[]
+
+  @@index([userId])
+  @@index([concursoId])
+  @@index([materiaId])
+}
+
+model RespostaQuestao {
+  id           String   @id @default(cuid())
+  userId       String
+  questaoId    String
+  respostaDada String
+  correta      Boolean
+  origem       String   @default("caderno") // caderno | simulado
+  createdAt    DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questao Questao @relation(fields: [questaoId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([questaoId])
+}
+
+// ============================================================
+// 6. SIMULADOS
+// ============================================================
+
+model Simulado {
+  id            String    @id @default(cuid())
+  userId        String
+  concursoId    String?
+  titulo        String
+  tempoMin      Int
+  numQuestoes   Int
+  status        String    @default("pendente") // pendente | em_andamento | finalizado
+  iniciadoEm    DateTime?
+  finalizadoEm  DateTime?
+  acertos       Int       @default(0)
+  erros         Int       @default(0)
+  emBranco      Int       @default(0)
+  notaFinal     Float?
+  createdAt     DateTime  @default(now())
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concurso Concurso?         @relation(fields: [concursoId], references: [id], onDelete: SetNull)
+  itens    SimuladoQuestao[]
+
+  @@index([userId])
+}
+
+model SimuladoQuestao {
+  id           String  @id @default(cuid())
+  simuladoId   String
+  questaoId    String
+  ordem        Int     @default(0)
+  respostaDada String?
+  correta      Boolean?
+
+  simulado Simulado @relation(fields: [simuladoId], references: [id], onDelete: Cascade)
+  questao  Questao  @relation(fields: [questaoId], references: [id], onDelete: Cascade)
+
+  @@index([simuladoId])
+}
+
+// ============================================================
+// 7. FLASHCARDS (repetição espaçada — algoritmo SM-2 simplificado)
+// ============================================================
+
+model DeckFlashcard {
+  id        String   @id @default(cuid())
+  userId    String
+  materiaId String?
+  nome      String
+  categoria String?
+  createdAt DateTime @default(now())
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  materia   Materia?    @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+  flashcards Flashcard[]
+
+  @@index([userId])
+}
+
+model Flashcard {
+  id             String    @id @default(cuid())
+  deckId         String
+  frente         String
+  verso          String
+  facilidade     Float     @default(2.5) // fator-E do SM-2
+  intervaloDias  Int       @default(0)
+  repeticoes     Int       @default(0)
+  proximaRevisao DateTime  @default(now())
+  ultimaRevisao  DateTime?
+  createdAt      DateTime  @default(now())
+
+  deck DeckFlashcard @relation(fields: [deckId], references: [id], onDelete: Cascade)
+
+  @@index([deckId])
+  @@index([proximaRevisao])
+}
+
+// ============================================================
+// 9. EDITAL VERTICALIZADO
+// ============================================================
+
+model EditalItem {
+  id           String   @id @default(cuid())
+  concursoId   String
+  materiaId    String?
+  topicoId     String?
+  descricao    String
+  status       String   @default("nao_iniciado") // nao_iniciado | estudando | revisado | dominado
+  prioridade   Int      @default(2)
+  percentual   Int      @default(0)
+  observacoes  String?
+  ordem        Int      @default(0)
+
+  concurso Concurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+  materia  Materia? @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+  topico   Topico?  @relation(fields: [topicoId], references: [id], onDelete: SetNull)
+
+  @@index([concursoId])
+}
+
+// ============================================================
+// 10. COMUNIDADE (opcional)
+// ============================================================
+
+model Grupo {
+  id          String   @id @default(cuid())
+  nome        String
+  descricao   String?
+  criadorId   String
+  privado     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  criador  User          @relation("GrupoCriador", fields: [criadorId], references: [id], onDelete: Cascade)
+  membros  GrupoMembro[]
+  desafios Desafio[]
+}
+
+model GrupoMembro {
+  id       String   @id @default(cuid())
+  grupoId  String
+  userId   String
+  papel    String   @default("membro") // membro | admin
+  entrouEm DateTime @default(now())
+
+  grupo Grupo @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([grupoId, userId])
+}
+
+model Desafio {
+  id          String   @id @default(cuid())
+  grupoId     String
+  criadorId   String
+  titulo      String
+  descricao   String?
+  metaHoras   Float?
+  dataInicio  DateTime
+  dataFim     DateTime
+
+  grupo   Grupo @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  criador User  @relation(fields: [criadorId], references: [id], onDelete: Cascade)
+
+  @@index([grupoId])
+}
+
+// ============================================================
+// 11. CONTEÚDO PÚBLICO (SEO)
+// ============================================================
+
+model ConteudoPublico {
+  id          String    @id @default(cuid())
+  autorId     String?
+  slug        String    @unique
+  titulo      String
+  resumo      String
+  corpoMdx    String
+  categoria   String    @default("guia")
+  capaUrl     String?
+  publicado   Boolean   @default(false)
+  publicadoEm DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  autor User? @relation(fields: [autorId], references: [id], onDelete: SetNull)
+
+  @@index([slug])
+  @@index([publicado])
+}
+
+// ============================================================
+// PROFESSOR / TURMAS
+// ============================================================
+
+model Turma {
+  id          String   @id @default(cuid())
+  professorId String
+  nome        String
+  descricao   String?
+  createdAt   DateTime @default(now())
+
+  professor  User        @relation("TurmaProfessor", fields: [professorId], references: [id], onDelete: Cascade)
+  matriculas Matricula[]
+
+  @@index([professorId])
+}
+
+model Matricula {
+  id       String   @id @default(cuid())
+  turmaId  String
+  alunoId  String
+  entrouEm DateTime @default(now())
+
+  turma Turma @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  aluno User  @relation(fields: [alunoId], references: [id], onDelete: Cascade)
+
+  @@unique([turmaId, alunoId])
+}
+
+// ============================================================
+// MONETIZAÇÃO / BILLING (camada abstrata, sem gateway real)
+// ============================================================
+
+model Assinatura {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  plano             Plano     @default(GRATIS)
+  status            String    @default("ativa") // ativa | cancelada | inadimplente | trial
+  provedor          String    @default("simulado") // simulado | stripe | mercadopago | asaas
+  provedorRefId     String?
+  cupomId           String?
+  iniciadaEm        DateTime  @default(now())
+  renovaEm          DateTime?
+  canceladaEm       DateTime?
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cupom Cupom? @relation(fields: [cupomId], references: [id], onDelete: SetNull)
+}
+
+model Cupom {
+  id             String       @id @default(cuid())
+  codigo         String       @unique
+  descricao      String?
+  percentualOff  Int          @default(0)
+  validoAte      DateTime?
+  usosMax        Int?
+  usosAtuais     Int          @default(0)
+  ativo          Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  assinaturas Assinatura[]
+}
+
+model Banner {
+  id        String   @id @default(cuid())
+  titulo    String
+  imagemUrl String?
+  linkUrl   String?
+  posicao   String   @default("dashboard_topo")
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Anuncio {
+  id        String   @id @default(cuid())
+  nome      String
+  slot      String
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// ============================================================
+// ADMINISTRAÇÃO / AUDITORIA / ANALYTICS
+// ============================================================
+
+model LogAuditoria {
+  id        String   @id @default(cuid())
+  userId    String?
+  acao      String
+  entidade  String
+  entidadeId String?
+  detalhes  Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model EventoAnalytics {
+  id        String   @id @default(cuid())
+  userId    String?
+  nome      String   // ex: pageview, cadastro, upgrade_premium, clique_anuncio
+  path      String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([nome])
+  @@index([createdAt])
+}
+
+model Notificacao {
+  id        String   @id @default(cuid())
+  userId    String
+  titulo    String
+  mensagem  String
+  lida      Boolean  @default(false)
+  tipo      String   @default("info") // info | revisao | sistema | admin
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model MensagemContato {
+  id        String   @id @default(cuid())
+  nome      String
+  email     String
+  assunto   String
+  mensagem  String
+  status    String   @default("nova") // nova | lida | respondida
+  createdAt DateTime @default(now())
+
+  @@index([status])
+}
+
+model TextoInstitucional {
+  id        String   @id @default(cuid())
+  chave     String   @unique // ex: sobre, faq_intro, aviso_ia
+  titulo    String
+  conteudo  String
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// MÓDULO APROVA IA
+// Camada abstrata de provedores — implementação padrão: mock,
+// sem custo e sem dependência de API paga (ver src/server/services/ai).
+// ============================================================
+
+model Conversa {
+  id            String    @id @default(cuid())
+  userId        String
+  titulo        String    @default("Nova conversa")
+  modo          String    @default("explicacao") // explicacao|professor|questoes|correcao|revisao|simulado_oral|resumo|mapa_mental|flashcards|caderno_erros|planejador
+  materiaId     String?
+  assunto       String?
+  nivel         String    @default("intermediario") // iniciante|intermediario|avancado|resumida|detalhada|exemplo|analogia|passo_a_passo|foco_prova|foco_memorizacao
+  concursoId    String?
+  editalItemId  String?
+  arquivada     Boolean   @default(false)
+  favorita      Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mensagens Mensagem[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Mensagem {
+  id              String    @id @default(cuid())
+  conversaId      String
+  papel           String    // user | assistant | system
+  conteudo        String
+  provedor        String    @default("mock")
+  modeloUsado     String?
+  tokensEntrada   Int?
+  tokensSaida     Int?
+  custoEstimado   Float?    @default(0)
+  tempoRespostaMs Int?
+  erro            String?
+  createdAt       DateTime  @default(now())
+
+  conversa    Conversa           @relation(fields: [conversaId], references: [id], onDelete: Cascade)
+  avaliacao   AvaliacaoResposta?
+  imagens     ImagemGerada[]
+  questoesIA  QuestaoGeradaIA[]
+  anexos      ArquivoAnexado[]
+
+  @@index([conversaId])
+}
+
+model AvaliacaoResposta {
+  id         String   @id @default(cuid())
+  mensagemId String   @unique
+  userId     String
+  nota       String   // util|nao_util|confusa|incorreta|incompleta|inadequada|outro
+  comentario String?
+  createdAt  DateTime @default(now())
+
+  mensagem Mensagem @relation(fields: [mensagemId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Denuncia {
+  id         String   @id @default(cuid())
+  userId     String
+  mensagemId String?
+  motivo     String
+  detalhes   String?
+  status     String   @default("aberta") // aberta|revisada|resolvida
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+model ImagemGerada {
+  id          String   @id @default(cuid())
+  mensagemId  String?
+  userId      String
+  tipo        String   // mapa_mental|diagrama|fluxograma|linha_tempo|esquema|tabela_comparativa|infografico|ilustracao|card_revisao
+  titulo      String
+  svgConteudo String   // SVG gerado (mock) — evita custo de geração de imagem externa
+  materiaId   String?
+  createdAt   DateTime @default(now())
+
+  mensagem Mensagem? @relation(fields: [mensagemId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+model QuestaoGeradaIA {
+  id            String   @id @default(cuid())
+  mensagemId    String?
+  userId        String
+  materiaId     String?
+  assunto       String?
+  dificuldade   Int      @default(2)
+  tipo          String   @default("multipla") // multipla | certo_errado
+  enunciado     String
+  alternativas  Json
+  gabarito      String
+  explicacoes   Json     // explicação por alternativa
+  perfilBanca   String?
+  salvaEmQuestoes Boolean @default(false)
+  questaoId     String?
+  createdAt     DateTime @default(now())
+
+  mensagem Mensagem? @relation(fields: [mensagemId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+model MemoriaUsuario {
+  id        String   @id @default(cuid())
+  userId    String
+  chave     String   // concurso_escolhido|nivel_conhecimento|preferencia_explicacao|dificuldade_recorrente|meta_estudo|...
+  valor     String
+  ativa     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, chave])
+}
+
+model ConsumoIA {
+  id           String   @id @default(cuid())
+  userId       String
+  data         DateTime @default(now())
+  mensagens    Int      @default(0)
+  questoesIA   Int      @default(0)
+  imagensIA    Int      @default(0)
+  tokensTotais Int      @default(0)
+  custoEstimado Float   @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, data])
+  @@index([userId])
+}
+
+model LimitePlanoIA {
+  id                  String @id @default(cuid())
+  plano               Plano  @unique
+  mensagensPorDia     Int
+  questoesPorDia      Int
+  imagensPorDia       Int
+  historicoDias       Int
+  prioridadeFila      Int    @default(0)
+}
+
+model PromptInterno {
+  id          String   @id @default(cuid())
+  chave       String   @unique // tutor_geral|explicador_questoes|gerador_questoes|corretor|criador_resumos|criador_flashcards|criador_mapas_mentais|planejador|analisador_desempenho|gerador_simulados|gerador_imagens|moderador
+  titulo      String
+  conteudo    String
+  versao      Int      @default(1)
+  ativo       Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}
+
+model LogModeracao {
+  id         String   @id @default(cuid())
+  userId     String?
+  conteudo   String
+  motivo     String
+  bloqueado  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model ArquivoAnexado {
+  id          String   @id @default(cuid())
+  userId      String
+  mensagemId  String?
+  nomeArquivo String
+  tipo        String   // pdf|texto|documento|imagem|planilha
+  tamanhoKb   Int
+  url         String
+  consentimento Boolean @default(false)
+  createdAt   DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mensagem Mensagem? @relation(fields: [mensagemId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+model ConfiguracaoIA {
+  id                    String  @id @default(cuid())
+  ativaGlobalmente      Boolean @default(true)
+  provedorAtivo         String  @default("mock")
+  mensagemIndisponivel  String  @default("A Aprova IA está temporariamente indisponível. Você pode continuar usando normalmente todos os outros módulos da plataforma.")
+  termosProibidos       String[] @default([])
+  updatedAt             DateTime @updatedAt
+}
+
+// ============================================================
+// MÓDULO GAMIFICAÇÃO E NIVELAMENTO
+// ============================================================
+
+model TesteNivelamento {
+  id             String    @id @default(cuid())
+  userId         String
+  concursoId     String?
+  status         String    @default("em_andamento") // em_andamento|concluido|abandonado
+  nivelGeral     String?   // iniciante|basico|intermediario|avancado|proximo_prova
+  percentualEstimado Float?
+  iniciadoEm     DateTime  @default(now())
+  concluidoEm    DateTime?
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  respostas RespostaNivelamento[]
+  niveis    NivelMateria[]
+
+  @@index([userId])
+}
+
+model RespostaNivelamento {
+  id             String   @id @default(cuid())
+  testeId        String
+  materiaNome    String
+  dificuldade    Int      // 1-5, ajustada adaptativamente
+  correta        Boolean
+  tempoRespostaMs Int?
+  ordem          Int
+  createdAt      DateTime @default(now())
+
+  teste TesteNivelamento @relation(fields: [testeId], references: [id], onDelete: Cascade)
+
+  @@index([testeId])
+}
+
+model NivelMateria {
+  id                 String   @id @default(cuid())
+  testeId            String
+  materiaId          String?
+  materiaNome        String
+  nivel              String   // iniciante|basico|intermediario|avancado|proximo_prova
+  percentualDominio  Float
+  pontoForte         Boolean  @default(false)
+  pontoFraco         Boolean  @default(false)
+
+  teste   TesteNivelamento @relation(fields: [testeId], references: [id], onDelete: Cascade)
+  materia Materia?         @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+
+  @@index([testeId])
+}
+
+model Trilha {
+  id          String   @id @default(cuid())
+  userId      String?
+  concursoId  String?
+  materiaId   String?
+  nome        String
+  tipo        String   @default("padrao") // padrao|reta_final|recuperacao|rapida
+  descricao   String?
+  createdAt   DateTime @default(now())
+
+  concurso Concurso?    @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+  materia  Materia?     @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+  etapas   EtapaTrilha[]
+
+  @@index([concursoId])
+}
+
+model EtapaTrilha {
+  id             String  @id @default(cuid())
+  trilhaId       String
+  ordem          Int
+  titulo         String
+  tipo           String  @default("conteudo") // conteudo|resumo|questoes|revisao|flashcards|desafio|avaliacao
+  descricao      String?
+  dificuldade    Int     @default(1)
+  tempoEstimadoMin Int   @default(15)
+  pontosExperiencia Int  @default(10)
+  preRequisitoId String?
+
+  trilha    Trilha            @relation(fields: [trilhaId], references: [id], onDelete: Cascade)
+  preRequisito EtapaTrilha?   @relation("PreRequisito", fields: [preRequisitoId], references: [id], onDelete: SetNull)
+  dependentes  EtapaTrilha[]  @relation("PreRequisito")
+  progresso    ProgressoEtapa[]
+
+  @@index([trilhaId])
+}
+
+model ProgressoEtapa {
+  id           String    @id @default(cuid())
+  userId       String
+  etapaId      String
+  status       String    @default("bloqueada") // bloqueada|disponivel|em_andamento|concluida
+  desempenho   Float?
+  concluidoEm  DateTime?
+  createdAt    DateTime  @default(now())
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  etapa EtapaTrilha @relation(fields: [etapaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, etapaId])
+}
+
+model PerfilGamificacao {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  xp                Int      @default(0)
+  nivel             Int      @default(1)
+  sequenciaAtual    Int      @default(0)
+  sequenciaRecorde  Int      @default(0)
+  ultimaAtividade   DateTime?
+  diasDescansoUsados Int     @default(0)
+  metaDiariaMin     Int      @default(20)
+  competitivoAtivo  Boolean  @default(true)
+  notificacoesAtivas Boolean @default(true)
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Conquista {
+  id          String   @id @default(cuid())
+  codigo      String   @unique
+  nome        String
+  descricao   String
+  icone       String   @default("star")
+  criterio    String   // descrição textual do critério (avaliado no código)
+  xpBonus     Int      @default(0)
+
+  usuarios ConquistaUsuario[]
+}
+
+model ConquistaUsuario {
+  id           String   @id @default(cuid())
+  userId       String
+  conquistaId  String
+  obtidaEm     DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conquista Conquista @relation(fields: [conquistaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, conquistaId])
+}
+
+model DesafioUsuario {
+  id           String    @id @default(cuid())
+  criadorId    String
+  tipo         String    @default("individual") // individual|amigos|materia|banca|concurso|duelo
+  titulo       String
+  materiaFiltro String?
+  comTempo     Boolean   @default(true)
+  tempoMin     Int?
+  numQuestoes  Int       @default(10)
+  anonimo      Boolean   @default(false)
+  status       String    @default("aberto") // aberto|em_andamento|encerrado
+  createdAt    DateTime  @default(now())
+  encerraEm    DateTime?
+
+  criador      User                  @relation("DesafioCriadorGam", fields: [criadorId], references: [id], onDelete: Cascade)
+  participantes ParticipanteDesafio[]
+
+  @@index([criadorId])
+}
+
+model ParticipanteDesafio {
+  id          String   @id @default(cuid())
+  desafioId   String
+  userId      String
+  acertos     Int      @default(0)
+  erros       Int      @default(0)
+  tempoTotalS Int      @default(0)
+  entrouEm    DateTime @default(now())
+
+  desafio DesafioUsuario @relation(fields: [desafioId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([desafioId, userId])
+}
+
+model ProvaAnterior {
+  id           String   @id @default(cuid())
+  userId       String
+  concursoId   String?
+  orgao        String
+  cargo        String
+  banca        String
+  ano          Int
+  numQuestoes  Int
+  fonte        String   @default("usuario") // usuario|publica|oficial
+  createdAt    DateTime @default(now())
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concurso Concurso?       @relation(fields: [concursoId], references: [id], onDelete: SetNull)
+  questoes QuestaoProva[]
+
+  @@index([userId])
+}
+
+model QuestaoProva {
+  id           String   @id @default(cuid())
+  provaId      String
+  materiaId    String?
+  assunto      String?
+  dificuldade  Int      @default(2)
+  gabarito     String
+  acertosGlobais Int    @default(0)
+  errosGlobais   Int    @default(0)
+
+  prova   ProvaAnterior @relation(fields: [provaId], references: [id], onDelete: Cascade)
+  materia Materia?      @relation(fields: [materiaId], references: [id], onDelete: SetNull)
+
+  @@index([provaId])
+}
+
+model NotaCorte {
+  id                String   @id @default(cuid())
+  concursoId        String
+  cargo             String
+  ano               Int
+  notaCorte         Float?
+  notaUltimoClassificado Float?
+  notaMedia         Float?
+  numVagas          Int?
+  numInscritos      Int?
+  candidatosPorVaga Float?
+  fonte             String   @default("usuario") // usuario|publica|oficial
+  dataFonte         DateTime?
+  createdAt         DateTime @default(now())
+
+  concurso Concurso @relation(fields: [concursoId], references: [id], onDelete: Cascade)
+
+  @@index([concursoId])
+}
+
+model SimulacaoPosicao {
+  id             String   @id @default(cuid())
+  userId         String
+  notaCorteId    String?
+  nome           String   @default("Cenário 1")
+  acertosPorMateria Json  // { materiaId: acertos }
+  notaRedacao    Float?
+  pontosTitulos  Float?
+  notaFinal      Float
+  distanciaCorte Float?
+  cenario        String   @default("provavel") // conservador|provavel|otimista
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ConsentimentoComparacao {
+  id          String   @id @default(cuid())
+  userId      String
+  autorizado  Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId])
+}
