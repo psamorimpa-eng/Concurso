@@ -145,6 +145,7 @@ model Concurso {
   trilhas     Trilha[]
   provas      ProvaAnterior[]
   notasCorte  NotaCorte[]
+  testesNivelamento TesteNivelamento[]
 
   @@index([userId])
 }
@@ -900,6 +901,7 @@ model TesteNivelamento {
   concluidoEm    DateTime?
 
   user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concurso  Concurso?          @relation(fields: [concursoId], references: [id], onDelete: SetNull)
   respostas RespostaNivelamento[]
   niveis    NivelMateria[]
 
