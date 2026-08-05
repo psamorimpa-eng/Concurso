@@ -32,6 +32,7 @@ export const APP_NAV = [
   { href: "/app/provas", label: "Provas e notas de corte", icon: IconChart },
   { href: "/app/reta-final", label: "Reta final", icon: IconChart },
   { href: "/app/comunidade", label: "Comunidade", icon: IconCommunity },
+  { href: "/app/turmas", label: "Turmas (Professor)", icon: IconCommunity },
   { href: "/app/configuracoes", label: "Configurações", icon: IconSettings },
 ] as const;
 
