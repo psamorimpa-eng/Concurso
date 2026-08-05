@@ -22,10 +22,11 @@ export default function LoginPage() {
         </Link>
       </p>
       <div className="mt-4 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-        <p className="font-medium">Contas de demonstração:</p>
-        <p>aluno@demo.aprovaplano.com.br / Demo@1234</p>
-        <p>professor@demo.aprovaplano.com.br / Demo@1234</p>
-        <p>admin@demo.aprovaplano.com.br / Demo@1234</p>
+        <p className="font-medium">Contas de demonstração (senha: Demo@1234):</p>
+        <p>aluno@demo.aprovaplano.com.br (plano Grátis)</p>
+        <p>aluno.premium@demo.aprovaplano.com.br (plano Premium)</p>
+        <p>professor@demo.aprovaplano.com.br (plano Professor)</p>
+        <p>admin@demo.aprovaplano.com.br (administrador)</p>
       </div>
     </div>
   );
