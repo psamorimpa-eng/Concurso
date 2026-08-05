@@ -85,6 +85,8 @@ export const explicarQuestaoPropriaSchema = z.object({
   respostaMarcada: z.string().trim().max(500).optional().or(z.literal("")),
 });
 
+export type ExplicarQuestaoPropriaInput = z.infer<typeof explicarQuestaoPropriaSchema>;
+
 export const memoriaSchema = z.object({
   chave: z.string().trim().min(1).max(80),
   valor: z.string().trim().min(1).max(500),
