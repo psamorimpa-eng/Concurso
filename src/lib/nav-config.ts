@@ -13,6 +13,7 @@ import {
   IconChart,
   IconSettings,
   IconTarget,
+  IconTrophy,
 } from "@/components/ui/icons";
 
 export const APP_NAV = [
@@ -27,6 +28,7 @@ export const APP_NAV = [
   { href: "/app/edital", label: "Edital verticalizado", icon: IconTarget },
   { href: "/app/ia", label: "Aprova IA", icon: IconAi },
   { href: "/app/trilhas", label: "Trilhas e gamificação", icon: IconTrail },
+  { href: "/app/desafios", label: "Desafios", icon: IconTrophy },
   { href: "/app/reta-final", label: "Reta final", icon: IconChart },
   { href: "/app/comunidade", label: "Comunidade", icon: IconCommunity },
   { href: "/app/configuracoes", label: "Configurações", icon: IconSettings },
