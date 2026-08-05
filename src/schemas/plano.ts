@@ -6,9 +6,7 @@ export const disponibilidadeSchema = z.object({
 });
 
 export const planoEstudoSchema = z.object({
-  nome: z.string().trim().min(1).max(120).default("Plano principal"),
-  horasSemanais: z.coerce.number().min(1, "Informe ao menos 1 hora semanal").max(120),
-  metodoCiclo: z.enum(["horas", "questoes", "topicos"]).default("horas"),
+  horasSemanais: z.coerce.number().min(0).max(120),
   disponibilidades: z.array(disponibilidadeSchema).min(1, "Informe ao menos um dia disponível"),
 });
 
